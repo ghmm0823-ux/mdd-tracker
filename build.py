@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """낙폭계 페이지 전체 빌드 스크립트 — 데이터 수집부터 docs/index.html 생성까지 한 번에 실행.
-GitHub Actions에서 매일 이 스크립트만 돌리면 페이지가 최신 데이터로 갱신됨."""
+GitHub Actions에서 장중 15분마다 이 스크립트를 돌려 GitHub Pages에 배포함."""
 
 import json
-from datetime import date
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import yfinance as yf
 
@@ -175,7 +176,8 @@ def render_html(summary, stock_data):
         <td><span class="tier-chip tier-chip--{q_meta['class']} tier-chip--sm">{q_meta['label']}</span></td>
       </tr>""")
 
-    today_str = date.today().strftime("%Y-%m-%d")
+    updated_str = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M")
+    data_date = summary["KOSPI"]["series"][-1]["date"]
     n_named = sum(1 for s in stock_data if s.get("name_kr"))
 
     font_faces = "\n".join(
@@ -333,12 +335,12 @@ table.readings tr:last-child td {{ border-bottom: none; }}
       <span class="masthead__eyebrow">국내증시 낙폭 계기판</span>
       <h1 class="masthead__title">낙폭계</h1>
     </div>
-    <div class="masthead__meta">코스피·코스닥 52주 고점 대비<br />{today_str} 기준</div>
+    <div class="masthead__meta">코스피·코스닥 52주 고점 대비<br />{data_date} 시세 기준</div>
   </header>
 
   <div class="status-note">
     <span class="status-note__dot"></span>
-    이 페이지는 매일 자동으로 재계산됩니다 (기준일: <strong>{today_str}</strong>).
+    평일 장중 약 15분마다 자동 갱신됩니다. 마지막 갱신 <strong>{updated_str}</strong> (KST) &middot; 시세는 20분가량 지연될 수 있습니다.
   </div>
 
   <section class="gauge-grid">
@@ -348,15 +350,15 @@ table.readings tr:last-child td {{ border-bottom: none; }}
 
   <section class="panel">
     <h2 class="panel__title">고점 대비 낙폭(MDD) 추이</h2>
-    <p class="panel__desc">각 지수의 직전 52주 최고가 대비 낙폭을 매일 기록합니다.</p>
+    <p class="panel__desc">각 지수의 직전 52주 최고 종가 대비 낙폭을 일 단위로 보여줍니다.</p>
     <div class="legend">
       <span><span class="legend__dot" style="background:var(--accent)"></span>코스피</span>
       <span><span class="legend__dot" style="background:var(--ink-faint)"></span>코스닥</span>
     </div>
     <div class="range-tabs" role="tablist" aria-label="기간 선택">
-      <button data-range="90" role="tab">3M</button>
-      <button data-range="180" role="tab">6M</button>
-      <button data-range="365" role="tab" class="is-active">1Y</button>
+      <button data-range="63" role="tab">3M</button>
+      <button data-range="126" role="tab">6M</button>
+      <button data-range="252" role="tab" class="is-active">1Y</button>
       <button data-range="9999" role="tab">전체</button>
     </div>
     <div class="chart-scroll">
@@ -402,8 +404,8 @@ table.readings tr:last-child td {{ border-bottom: none; }}
 
     <h3 class="methodology__h3">MDD란</h3>
     <div class="methodology">
-      <p><strong>MDD = (현재가 &divide; 직전 52주 고점 &minus; 1) &times; 100.</strong> 고점 대비 지금 얼마나 빠졌는지를 나타냅니다. 코스피와 코스닥은 평소 변동성 차이가 커서 구간 기준선을 다르게 잡았습니다.</p>
-      <p>강세장일수록 조정(MDD)은 더 자주, 더 크게 나타납니다. 그래서 &minus;10%대 조정은 강세장에서는 이례적인 게 아니라 오히려 흔한 축에 속합니다. 다만 &minus;15%(코스피) / &minus;20%(코스닥)를 넘는 <strong>경계</strong> 구간은 역사적으로 경기 둔화기에만 나타났던 수준입니다.</p>
+      <p><strong>MDD = (현재가 &divide; 직전 52주 최고 종가 &minus; 1) &times; 100.</strong> 고점 대비 지금 얼마나 빠졌는지를 나타냅니다. 코스피와 코스닥은 평소 변동성 차이가 커서 구간 기준선을 다르게 잡았습니다.</p>
+      <p>구간 기준선은 낙폭의 크기를 한눈에 구분하려고 직접 정한 값이며, 통계적으로 검증한 임계치는 아닙니다.</p>
     </div>
 
     <h3 class="methodology__h3">계기판 보는 법</h3>
@@ -425,14 +427,20 @@ table.readings tr:last-child td {{ border-bottom: none; }}
     </div>
   </section>
 
-  <p class="footer-note">데이터: Yahoo Finance(^KS11, ^KQ11) &middot; 매일 자동 갱신 &middot; 정보 제공용이며 투자 권유가 아닙니다.</p>
+  <p class="footer-note">데이터: Yahoo Finance(^KS11, ^KQ11) &middot; 장중 약 15분 간격 갱신(지연 시세) &middot; 정보 제공용이며 투자 권유가 아닙니다.</p>
 </div>
 
 <script>
+// 열어 둔 화면도 새 데이터를 받도록 5분마다 새로고침 (검색 중이면 건너뜀)
+setInterval(function() {{
+  var q = document.getElementById('stockSearchInput');
+  if (!document.hidden && q && !q.value) location.reload();
+}}, 5 * 60 * 1000);
+
 (function() {{
   var GAUGE_CONFIG = {{
-    KOSPI:  {{ vMin: -40, zones: [[-40,-15,'alert'],[-15,-10,'correction'],[-10,-5,'watch'],[-5,0,'calm']] }},
-    KOSDAQ: {{ vMin: -50, zones: [[-50,-20,'alert'],[-20,-14,'correction'],[-14,-9,'watch'],[-9,0,'calm']] }}
+    KOSPI:  {{ vMin: -60, zones: [[-60,-15,'alert'],[-15,-10,'correction'],[-10,-5,'watch'],[-5,0,'calm']] }},
+    KOSDAQ: {{ vMin: -60, zones: [[-60,-20,'alert'],[-20,-14,'correction'],[-14,-9,'watch'],[-9,0,'calm']] }}
   }};
   var GAUGE_VALUES = {{ KOSPI: {summary["KOSPI"]["current_mdd"]}, KOSDAQ: {summary["KOSDAQ"]["current_mdd"]} }};
 
@@ -540,7 +548,7 @@ table.readings tr:last-child td {{ border-bottom: none; }}
     drawLine(kosdaq, inkMuted, 1.6);
     drawLine(kospi, accent, 2.2);
   }}
-  var currentDays = 365;
+  var currentDays = 252;
   draw(currentDays);
   var buttons = document.querySelectorAll('.range-tabs button');
   buttons.forEach(function(btn) {{
@@ -652,6 +660,9 @@ def main():
     print("2/3 종목 유니버스 + 신호 + 한글명 수집 중...")
     stock_data = build_stock_data()
     print(f"   {len(stock_data)}개 종목")
+    # 수집이 크게 실패하면 배포를 중단해 직전 페이지를 유지
+    if len(stock_data) < 200:
+        raise SystemExit(f"종목 수집 실패로 중단: {len(stock_data)}개")
 
     print("3/3 HTML 조립 중...")
     html = render_html(summary, stock_data)
