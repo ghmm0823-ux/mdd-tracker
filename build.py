@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 import yfinance as yf
 
 from scrapers import (
-    screen_kr_all_caps, screen_kr_etfs, scan_tickers, resolve_kr_name, FIXED_MAJOR_ETFS,
+    screen_kr_all_caps, screen_kr_etfs, resolve_kr_name, FIXED_MAJOR_ETFS,
 )
 
 ROOT = Path(__file__).parent
@@ -71,7 +71,7 @@ def build_index_data():
 
 
 def build_stock_data():
-    """코스피·코스닥 전종목/ETF 유니버스 + 매매신호 + MDD + 한글명"""
+    """코스피·코스닥 전종목/ETF 유니버스 + MDD + 한글명"""
     universe = {}
     for r in screen_kr_all_caps() + screen_kr_etfs(size=250):
         t = r.get("ticker")
@@ -81,7 +81,6 @@ def build_stock_data():
         universe.setdefault(t, n)
 
     tickers = list(universe.keys())
-    sig_map = {s["ticker"]: s for s in scan_tickers(tickers)}
 
     data = yf.download(tickers, period="1y", interval="1d", group_by="ticker",
                         threads=True, progress=False, auto_adjust=True)
@@ -102,7 +101,6 @@ def build_stock_data():
         current = float(closes.iloc[-1])
         high52 = float(closes.max())
         mdd = round((current / high52 - 1) * 100, 2)
-        sig = sig_map.get(t)
 
         if t not in name_cache:
             resolved = resolve_kr_name(t)
@@ -115,9 +113,6 @@ def build_stock_data():
             "price": round(current, 2),
             "high52": round(high52, 2),
             "mdd": mdd,
-            "signal": sig["signal"] if sig else None,
-            "rsi": sig["rsi"] if sig else None,
-            "regime": sig.get("regime") if sig else None,
             "name_kr": name_cache.get(t, ""),
         })
 
@@ -310,14 +305,10 @@ table.readings tr:last-child td {{ border-bottom: none; }}
 .result-card__head {{ display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }}
 .result-card__name {{ font-family: 'Zilla Slab', serif; font-weight: 600; font-size: 19px; }}
 .result-card__ticker {{ font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ink-faint); }}
-.result-card__grid {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; }}
+.result-card__grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }}
 @media (max-width: 620px) {{ .result-card__grid {{ grid-template-columns: repeat(2, 1fr); }} }}
 .result-card__stat dt {{ font-size: 11px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 3px; }}
 .result-card__stat dd {{ margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 15px; font-variant-numeric: tabular-nums; }}
-.signal-chip {{ display: inline-flex; align-items: center; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 100px; }}
-.signal-chip--buy {{ background: var(--calm-soft); color: var(--calm); }}
-.signal-chip--sell {{ background: var(--alert-soft); color: var(--alert); }}
-.signal-chip--hold {{ background: var(--watch-soft); color: var(--watch); }}
 .search-hint {{ color: var(--ink-faint); font-size: 12px; margin-top: 8px; }}
 .methodology {{ color: var(--ink-muted); font-size: 13px; line-height: 1.7; margin-bottom: 18px; }}
 .methodology:last-child {{ margin-bottom: 0; }}
@@ -384,7 +375,7 @@ table.readings tr:last-child td {{ border-bottom: none; }}
       <input type="text" id="stockSearchInput" placeholder="예: 삼성전자, 005930, KODEX&hellip;" autocomplete="off" aria-label="종목 검색" />
       <div class="search-results" id="stockSearchResults"></div>
     </div>
-    <p class="search-hint">MDD와 매매신호(5일선/20일선/RSI 기반)를 함께 보여줍니다.</p>
+    <p class="search-hint">52주 최고 종가 대비 낙폭을 보여줍니다.</p>
     <div class="result-card" id="stockResultCard">
       <div class="result-card__head">
         <span class="result-card__name" id="rcName"></span>
@@ -394,7 +385,6 @@ table.readings tr:last-child td {{ border-bottom: none; }}
         <div class="result-card__stat"><dt>현재가</dt><dd id="rcPrice"></dd></div>
         <div class="result-card__stat"><dt>52주 고점</dt><dd id="rcHigh"></dd></div>
         <div class="result-card__stat"><dt>MDD</dt><dd id="rcMdd"></dd></div>
-        <div class="result-card__stat"><dt>신호</dt><dd id="rcSignal"></dd></div>
       </div>
     </div>
   </section>
@@ -421,7 +411,7 @@ table.readings tr:last-child td {{ border-bottom: none; }}
     <h3 class="methodology__h3">투자에 활용하는 법</h3>
     <div class="methodology">
       <p><strong>1) 시장 국면 점검.</strong> 게이지가 경계 구간에 있으면 신규 매수 비중을 보수적으로 가져가고, 정상 구간이면 평소 전략을 유지하는 식으로 시장 전체 리스크를 가늠하는 용도로 참고할 수 있습니다.</p>
-      <p><strong>2) 개별 종목 낙폭 확인.</strong> 관심 종목을 검색해 52주 고점 대비 낙폭과 매매신호(5일선/20일선/RSI 기반)를 함께 봅니다. 낙폭이 크다고 무조건 저점은 아니며 추세 이탈의 결과일 수도 있으므로, 신호는 보조지표로만 활용하고 기본적 분석과 병행하는 것을 권장합니다.</p>
+      <p><strong>2) 개별 종목 낙폭 확인.</strong> 관심 종목을 검색해 52주 고점 대비 낙폭을 확인합니다. 낙폭이 크다고 무조건 저점은 아니며 추세 이탈의 결과일 수도 있으므로, 기본적 분석과 병행하는 것을 권장합니다.</p>
       <p><strong>3) 지수·종목 교차 점검.</strong> 보유 종목의 MDD가 지수 MDD보다 훨씬 크게 벌어져 있다면 시장 전체 조정이 아니라 개별 종목 이슈일 가능성이 높다는 뜻이므로, 원인을 따로 확인해 보는 것이 좋습니다.</p>
       <p>&#8251; 이 도구는 정보 제공용이며 특정 종목의 매수·매도를 권유하지 않습니다. 투자 판단과 그 결과에 대한 책임은 이용자 본인에게 있습니다.</p>
     </div>
@@ -570,11 +560,6 @@ setInterval(function() {{
   var card = document.getElementById('stockResultCard');
   var highlighted = -1;
   var currentMatches = [];
-  function signalMeta(signal) {{
-    if (signal === '매수') return {{ cls: 'buy', label: '매수' }};
-    if (signal === '매도') return {{ cls: 'sell', label: '매도' }};
-    return {{ cls: 'hold', label: '유예' }};
-  }}
   function displayName(s) {{ return s.name_kr || s.name; }}
   function renderResults(matches) {{
     currentMatches = matches;
@@ -601,13 +586,6 @@ setInterval(function() {{
     document.getElementById('rcHigh').textContent = s.high52.toLocaleString('ko-KR');
     var mddEl = document.getElementById('rcMdd');
     mddEl.textContent = (s.mdd > 0 ? '+' : '') + s.mdd.toFixed(1) + '%';
-    var sigEl = document.getElementById('rcSignal');
-    if (s.signal) {{
-      var meta = signalMeta(s.signal);
-      sigEl.innerHTML = '<span class="signal-chip signal-chip--' + meta.cls + '">' + meta.label + '</span>';
-    }} else {{
-      sigEl.innerHTML = '<span class="signal-chip signal-chip--hold">데이터 부족</span>';
-    }}
     card.classList.add('is-visible');
     resultsBox.classList.remove('is-open');
     input.value = displayName(s);
@@ -657,7 +635,7 @@ def main():
     summary = build_index_data()
     print(f"   KOSPI {summary['KOSPI']['current_mdd']}%  KOSDAQ {summary['KOSDAQ']['current_mdd']}%")
 
-    print("2/3 종목 유니버스 + 신호 + 한글명 수집 중...")
+    print("2/3 종목 유니버스 + 한글명 수집 중...")
     stock_data = build_stock_data()
     print(f"   {len(stock_data)}개 종목")
     # 수집이 크게 실패하면 배포를 중단해 직전 페이지를 유지
